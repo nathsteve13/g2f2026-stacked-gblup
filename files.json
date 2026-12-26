@@ -1,0 +1,10 @@
+{
+ "Training_Data/1_Training_Trait_Data_2014_2025.csv": "d735a111fa4059fd3efaaf9147a4432ca6e849cd8e920854eee6f5c6c2e88079",
+ "Training_Data/2_Training_Meta_Data_2014_2025.csv": "79cdce6dddf03d29a516cb3bd18bb2ae370cc8030044aa83807dbc8f688b4ec7",
+ "Testing_Data/2_Testing_Meta_Data_2026.csv": "f402a700351497dd19d4065c5e51ae00bd7c21ab0a001133604420f1245b6dc2",
+ "Training_Data/4_Training_Weather_Data_2014_2025_full_year.csv": "dfc071124bbef0947223a3bc7ed7be7e0852ff807d14761bbda6f1357fbf38b0",
+ "Testing_Data/4_Testing_Weather_Data_2026_full_year.csv": "4b06b3bbf8b33b7b7d8c64ffa8c579363f3c5ba6929008f0381da433b25487c4",
+ "Training_Data/5_Genotype_Data_All_2014_2027_hybrids_2kSites.vcf": "aa3873e3d7384d82ccbf32d8b841d6cd9b942a9b5c03493149d563c5c74257ea",
+ "Training_Data/5_Genotype_Data_All_2014_2027_hybrids_400kSites.vcf.gz": "78d70a8ae8af7a0842d9d1e2ddef8db1297b533b532c44f76d52b4aa52626715",
+ "Testing_Data/1_Submission_Template_2026.csv": "a63e68b3f482641277bf66a6c5696d7ba827add1a4edff25ac053bc687ad06fa"
+}
