@@ -3,6 +3,7 @@ import numpy as np
 import scipy.linalg as sl
 
 from .data import corr, per_field, to_predict
+from .lines import group_table, hybrid_value
 
 FIRST_YEAR = 2014
 KNOWN_SHARE = 1 / 3  # lines we hide when we practice on an old year
@@ -184,7 +185,8 @@ def field_links(d, year):
     }
     dna = sum(w * part[k] for k, w in FIELD_LINK.items())
     parents = (dna - 0.10 * part["same"]) / 4 + 0.04 * part["same"]
-    return dna, parents, 0.02 * part["all"], 0.02 * part["all"] + 0.02 * same(d.env_year)
+    groups = 0.03 * part["climate"] + 0.03 * part["latitude"] + 0.04 * part["same"]
+    return dna, parents, 0.02 * part["all"], 0.02 * part["all"] + 0.02 * same(d.env_year), groups, 0.02 * part["all"]
 
 
 def field_trust(d, i, z):
@@ -287,17 +289,18 @@ def solve_joint(hyb, env, z, noise, parts, tol=1e-4):
     return grid
 
 
-def joint_model(d, kern, year, q):
-    """forecast of year q, for each hybrid in each field"""
+def joint_model(d, kern, year, q, extra=()):
+    """forecast of year q, for each hybrid in each field. extra = tables from extra_tables"""
     i, z = field_z(d, d.yld, training(d, year, q))
     noise = (1.0 + 1.3 / np.maximum(d.plots[i, 0], 1)) / field_trust(d, i, z)[d.env[i]]
     z = fix_stand(d, i, z)
-    links = field_links(d, year)
+    links = field_links(d, year)[: 4 + len(extra)]
     h, hi = np.unique(d.hyb[i], return_inverse=True)
     e, ei = np.unique(d.env[i], return_inverse=True)
     par = d.parent_table / np.float32(np.sqrt(2))
     vig = vigour(d)[:, None].astype(np.float32)
     inside = [kern.dna[np.ix_(h, h)], ("wide", par[h]), ("wide", vig[h]), None]
+    inside += [("wide", x[h]) for x in extra]
     grid = solve_joint(hi, ei, z, noise, [(k, l[np.ix_(e, e)]) for k, l in zip(inside, links)])
 
     r = to_predict(d, q)
@@ -305,11 +308,18 @@ def joint_model(d, kern, year, q):
     er, b = np.unique(d.env[r], return_inverse=True)
     t = [grid @ l[np.ix_(e, er)].astype(np.float32) for l in links]
     out = kern.dna[np.ix_(hr, h)] @ t[0] + par[hr] @ (par[h].T @ t[1]) + vig[hr] @ (vig[h].T @ t[2])
+    for x, s in zip(extra, t[4:]):
+        out += x[hr] @ (x[h].T @ s)
     place = np.full(d.n, -1)
     place[h] = np.arange(len(h))
     old = place[hr] >= 0
     out[old] += t[3][place[hr[old]]]
     return out[a, b]
+
+
+def extra_tables(d, line_value):
+    """DNA groups of the parents, and their value in other public trials"""
+    return group_table(d), hybrid_value(d, line_value)
 
 
 # ---- ridge on top ----
@@ -374,15 +384,20 @@ def saved(cache, name, make):
     return out if len(out) > 1 else out[0]
 
 
-def stacked(d, year, cache=None):
-    """forecast for to_predict(d, year). also gives the joint model alone and the kind of each hybrid"""
+def stacked(d, year, cache=None, line_value=None):
+    """forecast for to_predict(d, year). also gives the joint model alone and the kind of each hybrid
+
+    line_value: one number per parent line, adds the two extra tables to the joint model
+    """
+    extra = () if line_value is None else extra_tables(d, line_value)
+    joint_name = "joint_lines" if extra else "joint"
     kern = Kernels(d)
     slopes, vig, wx = trait_slopes(d), vigour(d), weather_scores(d, year)
     rows, target, kinds = [], [], []
     for q in range(FIRST_YEAR, year + 1):
         keep = cache if q != 2025 else None  # 2025 is our held back year, don't leave a forecast of it on disk
         stage, kind = saved(keep, f"{year}_{q}_stage", lambda: first_stage(d, kern, year, q))
-        joint = saved(keep, f"{year}_{q}_joint", lambda: joint_model(d, kern, year, q))
+        joint = saved(keep, f"{year}_{q}_{joint_name}", lambda: joint_model(d, kern, year, q, extra))
         x, j = inputs(d, year, q, stage, joint, slopes, vig, wx)
         r = to_predict(d, q)
         if q < year:

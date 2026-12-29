@@ -136,6 +136,7 @@ def load(last_year):
         envs=np.array(envs),
         hybrids=np.array(hybrids),
         parent=np.array([[pid[p] for p in side[h]] if h in side else [-1, -1] for h in hybrids]),
+        parents=parents,
         parent_dna=parent_dna,
         weather=np.array([weather.get(e, none) for e in envs]),
         lat=read_places(envs, last_year),

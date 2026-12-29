@@ -1,4 +1,5 @@
 """Fast tests on a small made up dataset, no competition data needed."""
+import csv
 from types import SimpleNamespace
 
 import numpy as np
@@ -6,6 +7,7 @@ import pytest
 
 from model.data import finish, per_field, to_predict
 from model.dna import clean_name, gaussian, merge_same, read_calls
+from model.lines import GUESSES, SOURCES, VALUES, hybrid_value, line_groups
 from model.reml import reml
 from model.score import score
 from model.small_models import small_models
@@ -20,7 +22,8 @@ def small():
     pairs = np.array([[a, lines + b] for a in range(lines) for b in range(testers)])
     x = dna[pairs].mean(1)
     x -= x.mean(0)
-    good = x @ rng.normal(size=300)
+    effect = rng.normal(size=300)
+    good = x @ effect
     good /= good.std()
     envs = [f"{s}_{y}" for y in range(2014, 2019) for s in ("IAH1", "IAH2", "NEH1", "TXH1", "WIH1")]
     year, env, hyb, y = [], [], [], []
@@ -34,6 +37,7 @@ def small():
     d = SimpleNamespace(
         year=np.array(year), env=np.array(env), hyb=np.array(hyb), mean=mean, plots=np.ones_like(mean),
         envs=np.array(envs), hybrids=np.array([f"L{a}/T{b}" for a, b in pairs]), parent=pairs, parent_dna=dna,
+        true_line=dna @ effect,
         weather=rng.normal(size=(len(envs), 78)), lat=rng.uniform(30, 45, len(envs)), raw_kernel=gaussian(x @ x.T),
     )
     return finish(d)
@@ -90,3 +94,34 @@ def test_model_works_and_never_uses_the_test_year(small):
     finish(other)
     assert np.allclose(new, stacked(other, 2018)[0])
     assert np.allclose(mix, small_models(other, 2018)[0])
+
+
+def test_line_files():
+    rows = list(csv.DictReader(open(VALUES, newline="")))
+    names = [r["line"] for r in rows]
+    assert names == sorted(set(names))
+    assert all(any(r[s] for s in SOURCES) for r in rows)
+    assert np.isfinite(np.loadtxt(GUESSES)).all()
+
+
+def test_line_groups_and_values(small):
+    g = line_groups(small, 5)
+    assert len(g) == len(small.parent_dna) and 0 <= g.min() and g.max() < 5
+    v = hybrid_value(small, np.random.default_rng(2).normal(size=len(small.parent_dna)))
+    assert abs(v.mean()) < 1e-4 and abs(v.std() - 1) < 1e-4
+
+
+def test_line_values_help_and_never_use_the_test_year(small):
+    good = small.true_line
+    r = to_predict(small, 2018)
+    without, joint = stacked(small, 2018)[:2]
+    new, joint_lines = stacked(small, 2018, line_value=good)[:2]
+    assert not np.allclose(joint, joint_lines)
+    assert score(small, r, new) > score(small, r, without) - 0.02
+
+    other = SimpleNamespace(**vars(small))
+    other.mean = small.mean.copy()
+    last = small.year == 2018
+    other.mean[last] = np.random.default_rng(6).normal(size=other.mean[last].shape)
+    finish(other)
+    assert np.allclose(new, stacked(other, 2018, line_value=good)[0])
